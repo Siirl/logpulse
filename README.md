@@ -6,7 +6,7 @@ Analizador concurrente de logs de servidor web (formato combinado de Apache/Ngin
 
 * **Juan Pablo Vergara Pinillos**
 * **Cristian Andrés Olivero Garzón**
-* **Andrés [Completar apellido]**
+* **Andrés Rueda**
 
 ## Arquitectura
 
