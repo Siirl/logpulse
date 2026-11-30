@@ -223,13 +223,17 @@ int parse_combined_line(const char *line, parsed_log_t *out) {
     if (url_len == 0) {
         return -1;
     }
-    /* Strip query string (?...) for URL ranking as required */
+   /* Strip query string (?...) and fragment (#...) for URL ranking */
     const char *qmark = memchr(url_start, '?', url_len);
     if (qmark) {
         url_len = (size_t)(qmark - url_start);
-        if (url_len == 0) {
-            return -1;
-        }
+    }
+    const char *hash = memchr(url_start, '#', url_len);
+    if (hash) {
+        url_len = (size_t)(hash - url_start);
+    }
+    if (url_len == 0) {
+        return -1;
     }
     if (url_len >= LP_MAX_URL) {
         url_len = LP_MAX_URL - 1;
@@ -237,6 +241,14 @@ int parse_combined_line(const char *line, parsed_log_t *out) {
     memcpy(out->url, url_start, url_len);
     out->url[url_len] = '\0';
 
+    /* Validate HTTP protocol token (e.g. HTTP/1.1) */
+    while (rp < req_end && isspace((unsigned char)*rp)) rp++;
+    const char *proto_start = rp;
+    while (rp < req_end && !isspace((unsigned char)*rp)) rp++;
+    size_t proto_len = (size_t)(rp - proto_start);
+    if (proto_len < 6 || strncmp(proto_start, "HTTP/", 5) != 0) {
+        return -1;
+    }
     /* 5. Status code */
     p = skip_ws(p);
     if (!isdigit((unsigned char)*p)) {
@@ -329,6 +341,9 @@ int worker_stats_init(worker_stats_t *st) {
 }
 
 void worker_stats_destroy(worker_stats_t *st) {
+    if (!st) {
+        return;
+    }
     str_map_destroy(&st->ip_map);
     str_map_destroy(&st->url_map);
     pthread_mutex_destroy(&st->mtx);
