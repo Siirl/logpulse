@@ -53,7 +53,10 @@ Generar un log grande para modo lote (1 000 000 de líneas):
 ```bash
 make gen
 # o manualmente:
-./loggen -n 1000000 -o test_1m.log
+```bash
+make gen
+# o manualmente (con semilla fija -s para pruebas reproducibles):
+./loggen -n 1000000 -s 42 -o test_1m.log
 ```
 
 Simular tráfico en tiempo real (modo `vivo`, ej. 100 líneas por segundo):
@@ -108,6 +111,8 @@ valgrind --leak-check=full --show-leak-kinds=all ./logpulse -m lote -t 4 -b test
 # Verificación sin condiciones de carrera (ThreadSanitizer)
 make tsan
 ./logpulse -m lote -t 4 -b test_1m.log
+# Prueba de tolerancia a fallos (en otra terminal mientras corre modo vivo)
+kill -9 <PID_TRABAJADOR>
 ```
 
 ## Extensiones implementadas
