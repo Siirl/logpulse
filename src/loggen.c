@@ -51,13 +51,18 @@ static void usage(const char *prog) {
             "  -r LINEAS_POR_SEG    Tasa de escritura en lineas/seg para modo en vivo (defecto 0 = sin limite)\n"
             "  --rotar              Rota el archivo (renombra a .1 y crea uno nuevo con nuevo inodo)\n"
             "  -m PCT_MALF          Porcentaje aproximado de lineas malformadas 0..100 (defecto 2)\n"
+            "  -s SEMILLA           Semilla numerica fija para generacion reproducible\n"
             "  -h                   Mostrar esta ayuda\n",
             prog);
 }
 
 static int rotate_file(const char *path) {
     char rotated[512];
-    snprintf(rotated, sizeof(rotated), "%s.1", path);
+    int n = snprintf(rotated, sizeof(rotated), "%s.1", path);
+    if (n < 0 || (size_t)n >= sizeof(rotated)) {
+        fprintf(stderr, "Error: ruta demasiado larga para rotar: %s\n", path);
+        return -1;
+    }
 
     if (rename(path, rotated) != 0 && errno != ENOENT) {
         perror("rename");
@@ -87,6 +92,9 @@ int main(int argc, char **argv) {
     double rate_lps = 0.0;
     int do_rotate = 0;
     long bad_pct = 2;
+    unsigned int seed = 0;
+    int seed_set = 0;
+    char *endptr = NULL;
 
     static struct option long_opts[] = {
         {"rotar", no_argument, NULL, 'R'},
@@ -95,28 +103,50 @@ int main(int argc, char **argv) {
     };
 
     int opt;
-    while ((opt = getopt_long(argc, argv, "n:o:r:m:h", long_opts, NULL)) != -1) {
+    while ((opt = getopt_long(argc, argv, "n:o:r:m:s:h", long_opts, NULL)) != -1) {
         switch (opt) {
             case 'n':
-                num_lines = strtol(optarg, NULL, 10);
-                if (num_lines < 0) num_lines = 0;
+                errno = 0;
+                num_lines = strtol(optarg, &endptr, 10);
+                if (errno != 0 || endptr == optarg || *endptr != '\0' || num_lines < 0) {
+                    fprintf(stderr, "Error: -n requiere un entero no negativo.\n");
+                    return 1;
+                }
                 num_lines_set = 1;
                 break;
             case 'o':
                 out_path = optarg;
                 break;
             case 'r':
-                rate_lps = strtod(optarg, NULL);
-                if (rate_lps < 0.0) rate_lps = 0.0;
+                errno = 0;
+                rate_lps = strtod(optarg, &endptr);
+                if (errno != 0 || endptr == optarg || *endptr != '\0' || rate_lps < 0.0) {
+                    fprintf(stderr, "Error: -r requiere un numero no negativo.\n");
+                    return 1;
+                }
                 break;
             case 'R':
                 do_rotate = 1;
                 break;
             case 'm':
-                bad_pct = strtol(optarg, NULL, 10);
-                if (bad_pct < 0) bad_pct = 0;
-                if (bad_pct > 100) bad_pct = 100;
+                errno = 0;
+                bad_pct = strtol(optarg, &endptr, 10);
+                if (errno != 0 || endptr == optarg || *endptr != '\0' || bad_pct < 0 || bad_pct > 100) {
+                    fprintf(stderr, "Error: -m requiere un porcentaje entre 0 y 100.\n");
+                    return 1;
+                }
                 break;
+            case 's': {
+                errno = 0;
+                unsigned long s = strtoul(optarg, &endptr, 10);
+                if (errno != 0 || endptr == optarg || *endptr != '\0') {
+                    fprintf(stderr, "Error: -s requiere un entero positivo.\n");
+                    return 1;
+                }
+                seed = (unsigned int)s;
+                seed_set = 1;
+                break;
+            }
             case 'h':
                 usage(argv[0]);
                 return 0;
@@ -171,7 +201,9 @@ int main(int argc, char **argv) {
         }
     }
 
-    unsigned int seed = (unsigned int)time(NULL) ^ (unsigned int)getpid();
+    if (!seed_set) {
+        seed = (unsigned int)time(NULL) ^ (unsigned int)getpid();
+    }
     size_t n_ips = sizeof(SAMPLE_IPS) / sizeof(SAMPLE_IPS[0]);
     size_t n_methods = sizeof(SAMPLE_METHODS) / sizeof(SAMPLE_METHODS[0]);
     size_t n_urls = sizeof(SAMPLE_URLS) / sizeof(SAMPLE_URLS[0]);
